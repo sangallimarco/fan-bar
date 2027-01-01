@@ -1,36 +1,90 @@
-# Mac Mini Fan
+# mac-mini-fan
 
-Menu bar fan control for the M1 Mac mini (Macmini9,1). One fan, three modes:
+[![Tests](https://github.com/sangallimarco/mac-mini-fan/actions/workflows/test.yml/badge.svg)](https://github.com/sangallimarco/mac-mini-fan/actions/workflows/test.yml)
 
-- **Automatic**: macOS decides (default)
-- **Temperature Rule**: speeds up between two temperatures you choose (75-90 C to start with)
-- **Fixed Speed**: 2000-4450 rpm
+Control the fan of an M1 Mac mini from the menu bar. Leave it to macOS, let it
+speed up as the CPU gets hotter, or set a fixed speed.
 
-## Install
+Use it to keep the Mac cooler during long jobs, such as video renders.
 
-    ./build.sh
-    sudo ./install.sh
+## What you need
 
-Then open **Mac Mini Fan** from Applications. To start it at login, add it in
-System Settings > General > Login Items. Remove everything with `sudo ./uninstall.sh`.
+- A Mac mini with the M1 chip (2020). The installer stops on any other Mac.
+- Apple's Command Line Tools. If you don't have them, run `xcode-select --install`.
+- An administrator account on the Mac
 
-Do not run it together with Macs Fan Control or TG Pro: they change the same settings.
+Built and used on macOS 27.2. Don't run it together with Macs Fan Control or TG Pro:
+they change the same settings.
 
-## How it works
+## 1. Install
 
-The app has no admin rights. A small root helper (`/Library/PrivilegedHelperTools/macminifan-helper`) accepts only
-`status`, `auto`, `fixed <rpm>` and `curve <start> <full>`, and only from the account that installed it.
+Open Terminal, paste this and press Enter:
 
-The helper returns the fan to macOS when the app quits or stops responding (10 s), before sleep, when a sensor fails,
-when macOS rejects a change, and when the helper starts or stops. At 100 C (peak sensor, two readings in a row) it
-forces full speed in Rule and Fixed modes.
+```bash
+git clone git@github.com:sangallimarco/mac-mini-fan.git && cd mac-mini-fan && ./build.sh && sudo ./install.sh
+```
 
-## Check after installing
+Type your Mac password when it asks. Nothing appears while you type it.
 
-1. Choose Fixed Speed > 3000 rpm. The fan reading should climb to about 3000 within a few seconds.
-2. Choose Automatic. It should fall back towards 1700.
-3. Choose 3000 rpm again and quit the app. Reopen it after 15 s: it should be back near 1700.
+**It worked** when you see `Installed. Open 'Mac Mini Fan' from Applications.`
 
-Log: `/var/log/macminifan.log`. Tests (simulated fan, no sudo): `python3 test.py`
+Open **Mac Mini Fan**. A fan icon and the CPU temperature appear in the menu bar.
 
-It uses undocumented Apple controls, so a macOS update could stop it working.
+## 2. Choose a mode
+
+Click the fan icon:
+
+| Mode                  | What it does                                                | Good for        |
+| --------------------- | ----------------------------------------------------------- | --------------- |
+| **Automatic (macOS)** | macOS controls the fan, as if the app were not there        | Silence         |
+| **Temperature Rule**  | Speeds the fan up between two temperatures, 75 and 90 °C    | Everyday use    |
+| **Fixed Speed**       | Holds one speed, from 2000 to 4450 rpm                      | Long renders    |
+
+Change the rule with **Speed Up From** and **Full Speed At**.
+
+The rule follows the CPU, not the graphics chip. If the fan stays slow during a
+render, use **Fixed Speed > 3000 rpm**.
+
+To start the app when you log in, add it in **System Settings > General > Login
+Items**. It remembers the rule, but never a fixed speed.
+
+## 3. Check it
+
+1. Choose **Fixed Speed > 3000 rpm**. The fan speed in the menu climbs to about 3000.
+2. Choose **Automatic (macOS)**. It falls back towards 1700.
+
+## Is it safe?
+
+The fan goes back to macOS when you quit the app, when the app stops responding,
+before the Mac sleeps, and when a sensor fails. If the CPU reaches 100 °C, the fan
+goes to full speed in every mode except Automatic, where macOS decides.
+
+It uses controls that Apple does not document, so a macOS update could stop it
+working. Use it at your own risk.
+
+## Troubleshooting
+
+| The menu says                                   | Try                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `Helper not running: run install.sh`            | Run `sudo ./install.sh` again, then read `/var/log/macminifan.log`             |
+| `macOS or another app took the fan back`        | Quit other fan apps, wait 30 seconds and choose the mode again                 |
+| `macOS refused the change: back on Automatic`   | Restart the Mac. If it started after a macOS update, the update may have broken it |
+| `Sensor problem: macOS is controlling the fan`  | Wait 30 seconds and choose the mode again. If it returns, restart the Mac      |
+| `Could not return to Automatic. Restart the Mac` | Restart the Mac: macOS takes the fan back                                     |
+| `Very hot: running at full speed`               | Normal above 100 °C. It slows down again below 92 °C                           |
+
+## Uninstall
+
+In the `mac-mini-fan` folder:
+
+```bash
+sudo ./uninstall.sh
+```
+
+This gives the fan back to macOS and removes the app. If you added the app to Login
+Items, remove it there too.
+
+## More
+
+[Advanced](docs/advanced.md) covers how it works, what the installer adds, the
+safety limits, reading the status from Terminal and the tests.

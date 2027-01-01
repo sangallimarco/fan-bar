@@ -75,6 +75,23 @@ def sleep_wake():
     a = r.hold('fixed 3000', 5); need(a['mode'] == 'auto' and a['manual'] == '0', ('took the fan back while sleeping', a))
     r.p.send_signal(signal.SIGUSR2); time.sleep(.3); a = r.hold('fixed 3000', 3)
     need(a['mode'] == 'fixed' and a['manual'] == '1', ('not restored after wake', a)); r.stop()
+def error_then_auto():
+    r = Rig('recover'); r.ask('fixed 3000'); r.temps('fail'); r.hold('fixed 3000', 3); r.temps('60 70'); time.sleep(2.2)
+    a = r.ask('fixed 3000'); need(a['mode'] == 'auto', ('retried during the 30 s wait', a))
+    a = r.ask('auto'); need(a['err'] == 'none', a)
+    a = r.ask('fixed 3000'); need(a['mode'] == 'fixed', ('choosing Automatic should clear the wait', a)); r.stop()
+def silent_client():
+    r = Rig('silent'); k = socket.socket(socket.AF_UNIX); k.connect(r.sock)     # connects, sends nothing
+    t = time.time(); a = r.ask('status'); k.close()
+    need(a['mode'] == 'auto' and time.time() - t < 2, 'one silent client blocked the helper'); r.stop()
+def restart():
+    r = Rig('restart'); r.ask('fixed 3000'); r.p.kill(); r.p.wait()             # crash: leaves its socket behind
+    n = Rig('restart'); a = n.ask('status'); need(a['mode'] == 'auto' and a['manual'] == '0', a); n.stop()
+    need(not os.path.exists(n.sock), 'socket left behind after a clean stop')
+def scripts_need_sudo():
+    for s in ('install.sh', 'uninstall.sh'):
+        p = subprocess.run([f'{here}/{s}'], capture_output=True, text=True)
+        need(p.returncode == 1 and 'sudo' in p.stdout, (s, p.stdout, p.stderr))
 def other_user():
     r = Rig('uid', uid=os.getuid())
     need(oct(os.stat(r.sock).st_mode & 0o777) == '0o600', 'socket is open to others'); r.stop()
@@ -88,10 +105,12 @@ def app_link():
     finally: a.kill(); a.wait()
     time.sleep(8); s = r.ask('status'); need(s['mode'] == 'auto', ('app killed but fan still manual', s)); r.stop()
 
-tests = [bad_commands, fixed_and_exit, heartbeat, curve, overheat, one_spike, sensor_failure, write_rejected, taken_back, target_overwritten, sleep_wake, other_user, app_link]
+tests = [bad_commands, fixed_and_exit, heartbeat, curve, overheat, one_spike, sensor_failure, write_rejected, taken_back, target_overwritten, sleep_wake, error_then_auto, silent_client, restart,
+         scripts_need_sudo, other_user, app_link]
 def run(t):
     try: t(); return t.__name__, None
     except Exception as e: return t.__name__, repr(e)
+if os.getuid() == 0: sys.exit("Run the tests without sudo")
 with ThreadPoolExecutor(len(tests)) as ex: res = list(ex.map(run, tests))
 for n, e in res: print('PASS' if not e else 'FAIL', n, e or '')
 subprocess.run(['pkill', '-f', tmp]); shutil.rmtree(tmp, ignore_errors=True); sys.exit(any(e for _, e in res))

@@ -64,9 +64,10 @@ static bool hw_rpm(float rpm) {
     return true;
 }
 static bool hw_read(void) {
-    if (!smc_read_fan(&fan)) return false;
+    if (fake_file) fan = (FanInfo){.rpm = fake_mode ? fake_target : 1700, .min = 1700, .max = 4499, .target = 1700};
+    else if (!smc_read_fan(&fan)) return false;
     if (dry) { fan.mode = fake_mode; if (fake_mode) fan.target = strcmp(fake_flag, "stomp") ? fake_target : 1000; }
-    if (dry && fake_file) {
+    if (fake_file) {
         FILE *f = fopen(fake_file, "r");
         fake_flag[0] = 0;
         int n = f ? fscanf(f, "%f %f %15s", &temp_avg, &temp_hot, fake_flag) : 0;
@@ -204,7 +205,7 @@ int main(int argc, char **argv) {
     }
     if (!dry && (alt_socket || fake_file || beat_timeout != 10)) { fputs("test options need --dry-run\n", stderr); return 2; }
     if (!dry && geteuid() != 0) { fputs("must run as root (or use --dry-run)\n", stderr); return 1; }
-    if (!smc_open()) { fputs("cannot open the fan controller\n", stderr); return 1; }
+    if (!fake_file && !smc_open()) { fputs("cannot open the fan controller\n", stderr); return 1; }
     if (reset) return hw_auto() ? 0 : 1;
     if (uid <= 0) { fputs("--uid is required\n", stderr); return 2; }
     if (alt_socket) sock_path = alt_socket;
