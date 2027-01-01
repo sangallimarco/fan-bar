@@ -7,7 +7,10 @@ H=/Library/PrivilegedHelperTools/macminifan-helper
 D=/Library/LaunchDaemons/$L.plist
 APP="/Applications/Mac Mini Fan.app"
 [ "$(id -u)" = 0 ] && [ "${SUDO_UID:-0}" -gt 0 ] || { echo "Run this from your own account with: sudo ./install.sh"; exit 1; }
-[ "$(sysctl -n hw.model)" = Macmini9,1 ] || { echo "This was only made for the M1 Mac mini."; exit 1; }
+case "$(sysctl -n hw.model)" in
+  Macmini9,1|Mac14,5) ;;   # keep in step with models[] in src/smc.c
+  *) echo "This only supports the M1 Mac mini and the 14-inch MacBook Pro with M2 Max."; exit 1 ;;
+esac
 [ -x build/macminifan-helper ] && [ -d "build/Mac Mini Fan.app" ] || { echo "Run ./build.sh first."; exit 1; }
 
 pkill -x MacMiniFan || true

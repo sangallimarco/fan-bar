@@ -2,6 +2,7 @@
 #include <IOKit/IOKitLib.h>
 #include <math.h>
 #include <string.h>
+#include <sys/sysctl.h>
 
 typedef struct {
     uint32_t key;
@@ -66,42 +67,94 @@ static bool read_float(const char *key, float *v) {
     return read_key(key, "flt ", v, 4) && isfinite(*v);
 }
 
-bool smc_read_fan(FanInfo *f) {
-    uint8_t m;
-    if (!smc_open()) return false;
-    if (!read_float("F0Ac", &f->rpm) || !read_float("F0Mn", &f->min) || !read_float("F0Mx", &f->max) ||
-        !read_float("F0Tg", &f->target) || !read_key("F0Md", "ui8 ", &m, 1)) return false;
-    f->mode = m;
-    return f->min >= 500 && f->max > f->min && f->max <= 10000;
+// "F0Ac" for fan 0, "F1Ac" for fan 1.
+static const char *fan_key(char buf[5], int fan, const char *what) {
+    buf[0] = 'F'; buf[1] = (char)('0' + fan); buf[2] = what[0]; buf[3] = what[1]; buf[4] = 0;
+    return buf;
 }
 
-static bool hottest(const char *const *keys, int n, float *out) {
+static int fan_count(void) {
+    uint8_t n;
+    return smc_open() && read_key("FNum", "ui8 ", &n, 1) && n >= 1 && n <= MAX_FANS ? n : 0;
+}
+
+bool smc_read_fan(FanInfo *f) {
+    char k[5];
+    *f = (FanInfo){.count = fan_count(), .max = 10000};
+    for (int i = 0; i < f->count; i++) {
+        uint8_t m;
+        float min, max;
+        if (!read_float(fan_key(k, i, "Ac"), &f->rpm[i]) || !read_float(fan_key(k, i, "Mn"), &min) ||
+            !read_float(fan_key(k, i, "Mx"), &max) || !read_float(fan_key(k, i, "Tg"), &f->target[i]) ||
+            !read_key(fan_key(k, i, "Md"), "ui8 ", &m, 1)) return false;
+        f->mode[i] = m;
+        f->min = fmaxf(f->min, min);
+        f->max = fminf(f->max, max);
+    }
+    return f->count > 0 && f->min >= 500 && f->max > f->min;
+}
+
+// Sensor names differ per chip, and one name can mean something else on another chip, so each
+// model has its own list. Only add a model after checking its sensors under load.
+#define MAX_SENSORS 10
+static const struct { const char *model, *avg[MAX_SENSORS], *peak[MAX_SENSORS]; } models[] = {
+    // Mac mini, M1. The Tp?b / Tp?z keys read a fixed 7-15 C above these, so they are not used.
+    {"Macmini9,1",
+     {"Tp2a", "Tp3a", "Tp4a", "Tp5a", "Tp7a", "Tp8a", "Tp9a"},
+     {"Tp2x", "Tp3x", "Tp4x", "Tp5x", "Tp7x", "Tp8x", "Tp9x"}},
+    // MacBook Pro 14", M2 Max: eight performance cores, then the efficiency cores. An idle performance
+    // core powers off and reads under 10 C, which hottest() skips. The efficiency cores stay on.
+    {"Mac14,5",
+     {"Tp01", "Tp05", "Tp09", "Tp0D", "Tp0X", "Tp0b", "Tp0f", "Tp0j", "Te05"},
+     {"Tp02", "Tp06", "Tp0A", "Tp0E", "Tp0Y", "Tp0c", "Tp0g", "Tp0k", "Te06"}},
+};
+
+static int model_index(void) {
+    static int found = -2;
+    if (found != -2) return found;
+    char name[64] = "";
+    size_t n = sizeof name - 1;
+    sysctlbyname("hw.model", name, &n, NULL, 0);
+    int r = -1;
+    for (int i = 0; i < (int)(sizeof models / sizeof *models); i++)
+        if (!strcmp(name, models[i].model)) r = i;
+    return found = r;
+}
+
+static bool hottest(const char *const *keys, float *out) {
     float best = 0, v;
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < MAX_SENSORS && keys[i]; i++)
         if (read_float(keys[i], &v) && v > 10 && v < 130 && v > best) best = v;
     *out = best;
     return best > 0;
 }
 
-// The Tp?b / Tp?z keys read a fixed 7-15 C above these, so they are not used.
 bool smc_read_temps(float *avg, float *hot) {
-    static const char *const a[] = {"Tp2a", "Tp3a", "Tp4a", "Tp5a", "Tp7a", "Tp8a", "Tp9a"};
-    static const char *const x[] = {"Tp2x", "Tp3x", "Tp4x", "Tp5x", "Tp7x", "Tp8x", "Tp9x"};
-    return smc_open() && hottest(a, 7, avg) && hottest(x, 7, hot);
+    int m = model_index();
+    return m >= 0 && smc_open() && hottest(models[m].avg, avg) && hottest(models[m].peak, hot);
 }
 
 bool smc_set_auto(void) {
+    char k[5];
     uint8_t m = 0;
-    return smc_open() && write_key("F0Md", "ui8 ", &m, 1);
+    int n = fan_count();
+    bool ok = n > 0;
+    for (int i = 0; i < n; i++) ok = write_key(fan_key(k, i, "Md"), "ui8 ", &m, 1) && ok;   // try every fan
+    return ok;
 }
 
 bool smc_set_rpm(float rpm) {
     FanInfo f;
+    char k[5];
     uint8_t m = 1;
     if (!isfinite(rpm) || !smc_read_fan(&f)) return false;
     rpm = fminf(fmaxf(rpm, f.min), f.max);
-    if (f.mode != 1 && !write_key("F0Md", "ui8 ", &m, 1)) return false;
-    if (write_key("F0Tg", "flt ", &rpm, 4)) return true;
-    smc_set_auto();
-    return false;
+    for (int i = 0; i < f.count; i++) {
+        if ((f.mode[i] != 1 && !write_key(fan_key(k, i, "Md"), "ui8 ", &m, 1)) ||
+            !write_key(fan_key(k, i, "Tg"), "flt ", &rpm, 4)) {
+            smc_set_auto();                    // never leave one fan manual and the other not
+            return false;
+        }
+    }
+    return true;
 }

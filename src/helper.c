@@ -37,9 +37,9 @@ static const char *err = "none";
 
 static bool dry;
 static double beat_timeout = 10;
-static const char *fake_file;   // dry run only: "<avg> <peak> [writefail|revert|stomp]" or "fail"
+static const char *fake_file;   // dry run only: "<avg> <peak> [writefail|revert|stomp|stomp2]" or "fail"
 static char fake_flag[16];
-static int fake_mode;
+static int fake_mode, fake_fans = 1;
 static float fake_target;
 
 static const char *sock_path = DEFAULT_SOCKET;
@@ -64,9 +64,16 @@ static bool hw_rpm(float rpm) {
     return true;
 }
 static bool hw_read(void) {
-    if (fake_file) fan = (FanInfo){.rpm = fake_mode ? fake_target : 1700, .min = 1700, .max = 4499, .target = 1700};
+    if (fake_file) {
+        fan = (FanInfo){.count = fake_fans, .min = 1700, .max = 4499};
+        for (int i = 0; i < fan.count; i++) { fan.rpm[i] = fake_mode ? fake_target : 1700; fan.target[i] = 1700; }
+    }
     else if (!smc_read_fan(&fan)) return false;
-    if (dry) { fan.mode = fake_mode; if (fake_mode) fan.target = strcmp(fake_flag, "stomp") ? fake_target : 1000; }
+    for (int i = 0; dry && i < fan.count; i++) {
+        bool stomped = !strcmp(fake_flag, "stomp") || (i == 1 && !strcmp(fake_flag, "stomp2"));
+        fan.mode[i] = fake_mode;
+        if (fake_mode) fan.target[i] = stomped ? 1000 : fake_target;
+    }
     if (fake_file) {
         FILE *f = fopen(fake_file, "r");
         fake_flag[0] = 0;
@@ -75,6 +82,17 @@ static bool hw_read(void) {
         return n >= 2;
     }
     return smc_read_temps(&temp_avg, &temp_hot);
+}
+
+// True when every fan is manual and aims at the speed we set.
+static bool fans_as_set(void) {
+    for (int i = 0; i < fan.count; i++)
+        if (fan.mode[i] != 1 || fabsf(fan.target[i] - applied) >= 25) return false;
+    return true;
+}
+static bool any_manual(void) {
+    for (int i = 0; i < fan.count; i++) if (fan.mode[i] == 1) return true;
+    return false;
 }
 
 static void release_fan(void) {
@@ -103,7 +121,7 @@ static void tick(void) {
     if (!sensors_ok) { fail("sensor-failure"); return; }
 
     if (controlling) {                       // did macOS, or another fan app, take over?
-        if (fan.mode != 1 || fabsf(fan.target - applied) >= 25) { if (++reverts >= 3) { fail("control-taken-back"); return; } }
+        if (!fans_as_set()) { if (++reverts >= 3) { fail("control-taken-back"); return; } }
         else reverts = 0;
     }
     hot_count = temp_hot >= HOT_ON ? hot_count + 1 : 0;
@@ -115,7 +133,7 @@ static void tick(void) {
     want = fminf(fmaxf(want, fan.min), fan.max);
     if (mode == CURVE && applied > 0 && want < applied - STEP_DOWN) want = applied - STEP_DOWN;
 
-    if (!controlling || fan.mode != 1 || fabsf(want - applied) >= 25 || fabsf(fan.target - applied) >= 25) {
+    if (!controlling || fabsf(want - applied) >= 25 || !fans_as_set()) {
         controlling = true;                  // set first, so a half-finished write is undone
         if (!hw_rpm(want)) { fail("write-rejected"); return; }
         applied = want;
@@ -145,9 +163,11 @@ static void handle(char *line, char *reply, size_t n) {
     err = "none";
     last_beat = now();
     if (changed) tick();
-report:
-    snprintf(reply, n, "ok mode=%s temp=%.1f peak=%.1f rpm=%.0f target=%.0f min=%.0f max=%.0f manual=%d overheat=%d sensors=%d err=%s\n",
-             mode_name[mode], temp_avg, temp_hot, fan.rpm, fan.target, fan.min, fan.max, fan.mode, overheat, sensors_ok, err);
+report:;
+    char second[48] = "";
+    if (fan.count > 1) snprintf(second, sizeof second, " rpm2=%.0f target2=%.0f", fan.rpm[1], fan.target[1]);
+    snprintf(reply, n, "ok mode=%s temp=%.1f peak=%.1f rpm=%.0f target=%.0f min=%.0f max=%.0f manual=%d overheat=%d sensors=%d err=%s%s\n",
+             mode_name[mode], temp_avg, temp_hot, fan.rpm[0], fan.target[0], fan.min, fan.max, any_manual(), overheat, sensors_ok, err, second);
 }
 
 static void serve(int listener, uid_t allowed) {
@@ -200,10 +220,11 @@ int main(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--uid")) uid = atol(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--socket")) alt_socket = argv[++i];
         else if (i + 1 < argc && !strcmp(argv[i], "--fake")) fake_file = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--fake-fans")) fake_fans = atoi(argv[++i]) == 2 ? 2 : 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--timeout")) beat_timeout = atof(argv[++i]);
         else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
-    if (!dry && (alt_socket || fake_file || beat_timeout != 10)) { fputs("test options need --dry-run\n", stderr); return 2; }
+    if (!dry && (alt_socket || fake_file || fake_fans != 1 || beat_timeout != 10)) { fputs("test options need --dry-run\n", stderr); return 2; }
     if (!dry && geteuid() != 0) { fputs("must run as root (or use --dry-run)\n", stderr); return 1; }
     if (!fake_file && !smc_open()) { fputs("cannot open the fan controller\n", stderr); return 1; }
     if (reset) return hw_auto() ? 0 : 1;

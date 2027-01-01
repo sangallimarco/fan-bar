@@ -2,14 +2,15 @@
 
 [![Tests](https://github.com/sangallimarco/mac-mini-fan/actions/workflows/test.yml/badge.svg)](https://github.com/sangallimarco/mac-mini-fan/actions/workflows/test.yml)
 
-Control the fan of an M1 Mac mini from the menu bar. Leave it to macOS, let it
+Control the fans of an M1 Mac mini or a 14-inch M2 Max MacBook Pro from the menu bar. Leave it to macOS, let it
 speed up as the CPU gets hotter, or set a fixed speed.
 
 Use it to keep the Mac cooler during long jobs, such as video renders.
 
 ## What you need
 
-- A Mac mini with the M1 chip (2020). The installer stops on any other Mac.
+- A Mac mini with the M1 chip (2020, `Macmini9,1`) or a 14-inch MacBook Pro with the M2 Max
+  chip (2023, `Mac14,5`). The installer stops on any other Mac.
 - Apple's Command Line Tools. If you don't have them, run `xcode-select --install`.
 - An administrator account on the Mac
 
@@ -38,12 +39,16 @@ Click the fan icon:
 | --------------------- | ----------------------------------------------------------- | --------------- |
 | **Automatic (macOS)** | macOS controls the fan, as if the app were not there        | Silence         |
 | **Temperature Rule**  | Speeds the fan up between two temperatures, 75 and 90 °C    | Everyday use    |
-| **Fixed Speed**       | Holds one speed, from 2000 to 4450 rpm                      | Long renders    |
+| **Fixed Speed**       | Holds one speed: 2000 to 4450 rpm (mini), 2500 to 6800 (MacBook Pro) | Long renders    |
 
 Change the rule with **Speed Up From** and **Full Speed At**.
 
 The rule follows the CPU, not the graphics chip. If the fan stays slow during a
-render, use **Fixed Speed > 3000 rpm**.
+render, use **Fixed Speed > 3000 rpm** (5000 or more on the MacBook Pro).
+
+On the MacBook Pro, both fans get the same speed. macOS may already run them faster than
+the rule or a low fixed speed would, for example when the graphics chip is hot. Compare the
+speed in the menu on **Automatic** first: a lower setting means less cooling.
 
 To start the app when you log in, add it in **System Settings > General > Login
 Items**. It remembers the rule, but never a fixed speed.
@@ -51,7 +56,8 @@ Items**. It remembers the rule, but never a fixed speed.
 ## 3. Check it
 
 1. Choose **Fixed Speed > 3000 rpm**. The fan speed in the menu climbs to about 3000.
-2. Choose **Automatic (macOS)**. It falls back towards 1700.
+2. Choose **Automatic (macOS)**. It falls back towards 1700 on
+   the mini. On the MacBook Pro it goes to whatever macOS chooses.
 
 ## Is it safe?
 

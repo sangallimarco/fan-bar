@@ -7,11 +7,11 @@ HELPER, APP = here + '/build/macminifan-helper', here + '/build/Mac Mini Fan.app
 tmp = tempfile.mkdtemp(prefix='fan', dir='/tmp')
 
 class Rig:
-    def __init__(s, name, temps='60 70', uid=None, timeout='5'):
+    def __init__(s, name, temps='60 70', uid=None, timeout='5', fans='1'):
         s.sock, s.file = f'{tmp}/{name}.s', f'{tmp}/{name}.t'
         s.temps(temps)
         s.p = subprocess.Popen([HELPER, '--dry-run', '--uid', str(uid or os.getuid()), '--socket', s.sock,
-                                '--fake', s.file, '--timeout', timeout], stderr=subprocess.PIPE, text=True)
+                                '--fake', s.file, '--timeout', timeout, '--fake-fans', fans], stderr=subprocess.PIPE, text=True)
         for _ in range(50):
             if os.path.exists(s.sock): break
             time.sleep(.1)
@@ -70,6 +70,13 @@ def taken_back():
 def target_overwritten():
     r = Rig('stomp', '60 70 stomp'); r.ask('fixed 3000'); a = r.hold('fixed 3000', 10)
     need(a['mode'] == 'auto' and a['err'] == 'control-taken-back', a); r.stop()
+def two_fans():
+    r = Rig('two', fans='2'); a = r.hold('fixed 3000', 3)
+    need(a['target'] == '3000' and a['target2'] == '3000' and a['manual'] == '1', a)
+    a = r.ask('auto'); time.sleep(2.5); a = r.ask('status'); need(a['manual'] == '0' and a['target2'] == '1700', a); r.stop()
+def second_fan_overwritten():
+    r = Rig('stomp2', '60 70 stomp2', fans='2'); r.ask('fixed 3000'); a = r.hold('fixed 3000', 10)
+    need(a['mode'] == 'auto' and a['err'] == 'control-taken-back', a); r.stop()
 def sleep_wake():
     r = Rig('sleep'); r.hold('fixed 3000', 2); r.p.send_signal(signal.SIGUSR1); time.sleep(.3)
     a = r.hold('fixed 3000', 5); need(a['mode'] == 'auto' and a['manual'] == '0', ('took the fan back while sleeping', a))
@@ -105,7 +112,7 @@ def app_link():
     finally: a.kill(); a.wait()
     time.sleep(8); s = r.ask('status'); need(s['mode'] == 'auto', ('app killed but fan still manual', s)); r.stop()
 
-tests = [bad_commands, fixed_and_exit, heartbeat, curve, overheat, one_spike, sensor_failure, write_rejected, taken_back, target_overwritten, sleep_wake, error_then_auto, silent_client, restart,
+tests = [bad_commands, fixed_and_exit, heartbeat, curve, overheat, one_spike, sensor_failure, write_rejected, taken_back, target_overwritten, two_fans, second_fan_overwritten, sleep_wake, error_then_auto, silent_client, restart,
          scripts_need_sudo, other_user, app_link]
 def run(t):
     try: t(); return t.__name__, None
