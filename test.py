@@ -3,7 +3,7 @@
 import os, shutil, signal, socket, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 here = os.path.dirname(os.path.abspath(__file__))
-HELPER, APP = here + '/build/macminifan-helper', here + '/build/Mac Mini Fan.app/Contents/MacOS/MacMiniFan'
+HELPER, APP = here + '/build/fanbar-helper', here + '/build/Fan Bar.app/Contents/MacOS/Fan Bar'
 tmp = tempfile.mkdtemp(prefix='fan', dir='/tmp')
 
 class Rig:
@@ -105,7 +105,7 @@ def other_user():
     need(subprocess.run([HELPER, '--uid', '501'], capture_output=True).returncode == 1, 'ran for real without root')
     need(subprocess.run([HELPER, '--socket', '/tmp/x', '--uid', '501'], capture_output=True).returncode == 2, 'test option allowed for real')
 def app_link():
-    r = Rig('app'); env = dict(os.environ, MACMINIFAN_SOCKET=r.sock)
+    r = Rig('app'); env = dict(os.environ, FANBAR_SOCKET=r.sock)
     a = subprocess.Popen([APP, '-rule', 'YES', '-start', '70', '-full', '90'], env=env)   # arguments are not saved
     try:
         time.sleep(7); s = r.ask('status'); need(a.poll() is None, 'app exited'); need(s['mode'] == 'curve', s)

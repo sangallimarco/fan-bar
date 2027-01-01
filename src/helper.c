@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define DEFAULT_SOCKET "/var/run/macminifan.sock"
+#define DEFAULT_SOCKET "/var/run/fanbar.sock"
 #define HOT_ON 100.0f     // peak sensor, two readings in a row: full speed in any manual mode
 #define HOT_OFF 92.0f
 #define SMOOTH 0.3f       // share of each new reading, so brief spikes do not move the fan

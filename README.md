@@ -1,6 +1,6 @@
-# mac-mini-fan
+# fan-bar
 
-[![Tests](https://github.com/sangallimarco/mac-mini-fan/actions/workflows/test.yml/badge.svg)](https://github.com/sangallimarco/mac-mini-fan/actions/workflows/test.yml)
+[![Tests](https://github.com/sangallimarco/fan-bar/actions/workflows/test.yml/badge.svg)](https://github.com/sangallimarco/fan-bar/actions/workflows/test.yml)
 
 Control the fans of an M1 Mac mini or a 14-inch M2 Max MacBook Pro from the menu bar. Leave it to macOS, let it
 speed up as the CPU gets hotter, or set a fixed speed.
@@ -22,14 +22,14 @@ they change the same settings.
 Open Terminal, paste this and press Enter:
 
 ```bash
-git clone git@github.com:sangallimarco/mac-mini-fan.git && cd mac-mini-fan && ./build.sh && sudo ./install.sh
+git clone git@github.com:sangallimarco/fan-bar.git && cd fan-bar && ./build.sh && sudo ./install.sh
 ```
 
 Type your Mac password when it asks. Nothing appears while you type it.
 
-**It worked** when you see `Installed. Open 'Mac Mini Fan' from Applications.`
+**It worked** when you see `Installed. Open 'Fan Bar' from Applications.`
 
-Open **Mac Mini Fan**. A fan icon and the CPU temperature appear in the menu bar.
+Open **Fan Bar**. A fan icon and the CPU temperature appear in the menu bar.
 
 ## 2. Choose a mode
 
@@ -72,16 +72,27 @@ working. Use it at your own risk.
 
 | The menu says                                   | Try                                                                            |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| `Helper not running: run install.sh`            | Run `sudo ./install.sh` again, then read `/var/log/macminifan.log`             |
+| `Helper not running: run install.sh`            | Run `sudo ./install.sh` again, then read `/var/log/fanbar.log`             |
 | `macOS or another app took the fan back`        | Quit other fan apps, wait 30 seconds and choose the mode again                 |
 | `macOS refused the change: back on Automatic`   | Restart the Mac. If it started after a macOS update, the update may have broken it |
 | `Sensor problem: macOS is controlling the fan`  | Wait 30 seconds and choose the mode again. If it returns, restart the Mac      |
 | `Could not return to Automatic. Restart the Mac` | Restart the Mac: macOS takes the fan back                                     |
 | `Very hot: running at full speed`               | Normal above 100 °C. It slows down again below 92 °C                           |
 
+## Moving from Mac Mini Fan
+
+Fan Bar is the new name of Mac Mini Fan. In your existing folder:
+
+```bash
+git pull && ./build.sh && sudo ./install.sh
+```
+
+The installer removes the old app and helper, and your temperature rule is kept. If the
+old app was in **Login Items**, remove it and add **Fan Bar**.
+
 ## Uninstall
 
-In the `mac-mini-fan` folder:
+In the folder you cloned:
 
 ```bash
 sudo ./uninstall.sh

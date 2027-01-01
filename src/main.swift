@@ -1,6 +1,6 @@
 import AppKit
 
-let socketPath = ProcessInfo.processInfo.environment["MACMINIFAN_SOCKET"] ?? "/var/run/macminifan.sock"
+let socketPath = ProcessInfo.processInfo.environment["FANBAR_SOCKET"] ?? "/var/run/fanbar.sock"
 
 /// Sends one command to the helper. Returns nil when the helper is not running.
 func ask(_ command: String) -> String? {
@@ -44,6 +44,11 @@ final class App: NSObject, NSApplicationDelegate {
     private var full: Int { defaults.integer(forKey: "full") }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if defaults.object(forKey: "rule") == nil, let old = UserDefaults(suiteName: "local.macminifan.app") {
+            for key in ["start", "full", "rule"] {   // settings from before the rename, when it was Mac Mini Fan
+                if let value = old.object(forKey: key) { defaults.set(value, forKey: key) }
+            }
+        }
         defaults.register(defaults: ["start": 75, "full": 90, "rule": false])
         if defaults.bool(forKey: "rule") { choice = .rule }   // a fixed speed is never restored on launch
 

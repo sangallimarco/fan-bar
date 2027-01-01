@@ -37,20 +37,20 @@ The rule smooths out short temperature spikes and slows the fan gradually.
 
 ## What the installer adds
 
-| Path                                                     | What it is                 |
-| -------------------------------------------------------- | -------------------------- |
-| `/Applications/Mac Mini Fan.app`                         | The app                    |
-| `/Library/PrivilegedHelperTools/macminifan-helper`       | The helper                 |
-| `/Library/LaunchDaemons/local.macminifan.helper.plist`   | Starts the helper at boot  |
-| `/var/run/macminifan.sock`                               | How the app reaches it     |
-| `/var/log/macminifan.log`                                | The helper's log           |
+| Path                                               | What it is                |
+| -------------------------------------------------- | ------------------------- |
+| `/Applications/Fan Bar.app`                        | The app                   |
+| `/Library/PrivilegedHelperTools/fanbar-helper`     | The helper                |
+| `/Library/LaunchDaemons/local.fanbar.helper.plist` | Starts the helper at boot |
+| `/var/run/fanbar.sock`                             | How the app reaches it    |
+| `/var/log/fanbar.log`                              | The helper's log          |
 
 `uninstall.sh` removes all of them.
 
 ## Read the status from Terminal
 
 ```bash
-echo status | nc -U -w 2 /var/run/macminifan.sock
+echo status | nc -U -w 2 /var/run/fanbar.sock
 ```
 
 `rpm` is the real fan speed, `target` is the speed asked for, and `manual=0` means
