@@ -1,0 +1,34 @@
+#!/bin/bash
+# Run as: sudo ./install.sh   (after ./build.sh)
+set -euo pipefail
+cd "$(dirname "$0")"
+L=local.macminifan.helper
+H=/Library/PrivilegedHelperTools/macminifan-helper
+D=/Library/LaunchDaemons/$L.plist
+APP="/Applications/Mac Mini Fan.app"
+[ "$(id -u)" = 0 ] && [ "${SUDO_UID:-0}" -gt 0 ] || { echo "Run this from your own account with: sudo ./install.sh"; exit 1; }
+[ "$(sysctl -n hw.model)" = Macmini9,1 ] || { echo "This was only made for the M1 Mac mini."; exit 1; }
+[ -x build/macminifan-helper ] && [ -d "build/Mac Mini Fan.app" ] || { echo "Run ./build.sh first."; exit 1; }
+
+pkill -x MacMiniFan || true
+launchctl bootout system/$L 2>/dev/null && sleep 2 || true
+[ -d /Library/PrivilegedHelperTools ] || install -d -o root -g wheel -m 1755 /Library/PrivilegedHelperTools
+install -o root -g wheel -m 755 build/macminifan-helper "$H"
+cat > "$D" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$L</string>
+<key>ProgramArguments</key><array><string>$H</string><string>--uid</string><string>$SUDO_UID</string></array>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>StandardErrorPath</key><string>/var/log/macminifan.log</string>
+</dict></plist>
+P
+chown root:wheel "$D"; chmod 644 "$D"; plutil -lint -s "$D"
+rm -rf "$APP"
+ditto "build/Mac Mini Fan.app" "$APP"
+launchctl bootstrap system "$D"
+for _ in 1 2 3 4 5; do [ -S /var/run/macminifan.sock ] && break; sleep 1; done
+[ -S /var/run/macminifan.sock ] || { echo "The helper did not start. See /var/log/macminifan.log"; exit 1; }
+echo "Installed. Open 'Mac Mini Fan' from Applications."
