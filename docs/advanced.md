@@ -17,7 +17,7 @@ The helper accepts four commands, and only from root or the account that install
 | ---------------------- | ------------------------------------------------------------ |
 | `status`               |                                                              |
 | `auto`                 |                                                              |
-| `fixed <rpm>`          | A speed within the fan's own limits (1700 to 4499)           |
+| `fixed <rpm>`          | Within the fan's limits: 1700 to 4499 (mini), 2317 to 6800 (MacBook Pro) |
 | `curve <start> <full>` | Temperatures from 40 to 95 °C, at least 5 °C apart           |
 
 There is no command to write any other hardware setting.
@@ -54,13 +54,24 @@ echo status | nc -U -w 2 /var/run/macminifan.sock
 ```
 
 `rpm` is the real fan speed, `target` is the speed asked for, and `manual=0` means
-macOS has control.
+macOS has control. On a Mac with two fans, `rpm2` and `target2` are the second fan.
 
 ## Sensors
 
-Temperatures come from the CPU core sensors `Tp2` to `Tp9`. The rule uses the average
-reading (`Tp?a`) of the hottest core, and the heat limit uses its peak reading
-(`Tp?x`). The fan is set through `F0Md` (mode) and `F0Tg` (target speed).
+Sensor names differ per chip, so `models[]` in `src/smc.c` has a list for each Mac. The
+rule uses the average reading of the hottest core, and the heat limit uses its peak reading.
+
+| Mac                            | Average                                     | Peak                                        |
+| ------------------------------ | ------------------------------------------- | ------------------------------------------- |
+| Mac mini, M1 (`Macmini9,1`)    | `Tp2a` to `Tp9a`                            | `Tp2x` to `Tp9x`                            |
+| MacBook Pro, M2 Max (`Mac14,5`) | `Tp01` `05` `09` `0D` `0X` `0b` `0f` `0j`, `Te05` | `Tp02` `06` `0A` `0E` `0Y` `0c` `0g` `0k`, `Te06` |
+
+On the M2 Max, an idle performance core powers off and reads under 10 °C. Those readings
+are skipped, and the efficiency cores (`Te05`, `Te06`) stay on.
+
+Each fan is set through `F0Md` (mode) and `F0Tg` (target speed), and `F1Md` and `F1Tg` for
+the second fan. To support another Mac, check its sensors under load, then add it to
+`models[]` and to `install.sh`.
 
 ## Tests
 

@@ -50,7 +50,9 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "fanblades", accessibilityDescription: "Fan")
         item.button?.imagePosition = .imageLeading
         item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        fixedItem.submenu = submenu([2000, 2500, 3000, 3500, 4000, 4450], #selector(pickFixed)) { "\($0) rpm" }
+        var limits = FanInfo()
+        let fast = smc_read_fan(&limits) && limits.max > 5000   // MacBook Pro: 2317 to 6800; Mac mini: 1700 to 4499
+        fixedItem.submenu = submenu(fast ? [2500, 3000, 4000, 5000, 6000, 6800] : [2000, 2500, 3000, 3500, 4000, 4450], #selector(pickFixed)) { "\($0) rpm" }
         startItem.submenu = submenu(Array(stride(from: 50, through: 85, by: 5)), #selector(pickStart)) { "\($0) °C" }
         fullItem.submenu = submenu([70, 75, 80, 85, 88, 90], #selector(pickFull)) { "\($0) °C" }
 
@@ -115,13 +117,15 @@ final class App: NSObject, NSApplicationDelegate {
             let reply = ask(command)
             var fan = FanInfo(), avg: Float = 0, peak: Float = 0
             let ok = smc_read_fan(&fan) && smc_read_temps(&avg, &peak)
-            DispatchQueue.main.async { self.show(reply, ok ? (Int(avg.rounded()), Int(fan.rpm.rounded())) : nil) }
+            let left = Int(fan.rpm.0.rounded()), right = Int(fan.rpm.1.rounded())
+            let rpm = fan.count > 1 ? "Fans \(left) / \(right) rpm" : "Fan \(left) rpm"
+            DispatchQueue.main.async { self.show(reply, ok ? (Int(avg.rounded()), rpm) : nil) }
         }
     }
 
-    private func show(_ reply: String?, _ now: (temp: Int, rpm: Int)?) {
+    private func show(_ reply: String?, _ now: (temp: Int, rpm: String)?) {
         item.button?.title = now.map { " \($0.temp)°" } ?? " –"
-        info.title = now.map { "CPU \($0.temp) °C   ·   Fan \($0.rpm) rpm" } ?? "Cannot read the sensors"
+        info.title = now.map { "CPU \($0.temp) °C   ·   \($0.rpm)" } ?? "Cannot read the sensors"
 
         var f: [String: String] = [:]
         for p in (reply ?? "").split(separator: " ") {
